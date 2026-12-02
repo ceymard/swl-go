@@ -1,9 +1,6 @@
 package xlsx
 
 import (
-	"strconv"
-	"strings"
-
 	"github.com/ceymard/swl-go/internal/coll"
 	"github.com/ceymard/swl-go/internal/errs"
 	"github.com/xuri/excelize/v2"
@@ -117,20 +114,4 @@ func (b *excelizeBook) rowValues(rows *excelize.Rows, sheet string, rowNum int) 
 		}
 	}
 	return values, nil
-}
-
-func parseInt(s string) (int64, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0, strconv.ErrSyntax
-	}
-	return strconv.ParseInt(s, 10, 64)
-}
-
-func parseFloat(s string) (float64, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0, strconv.ErrSyntax
-	}
-	return strconv.ParseFloat(s, 64)
 }

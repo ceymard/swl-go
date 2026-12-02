@@ -414,3 +414,25 @@ func convertToODS(t *testing.T, xlsxPath string) string {
 	}
 	return out
 }
+
+func TestSourceXLSXTextCellsKeepLeadingZeros(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "zeros.xlsx")
+	f := newExcelizeFile(t)
+	sn := f.GetSheetName(0)
+	for coord, v := range map[string]any{
+		"A1": "code", "B1": "n", "C1": "id",
+		"A2": "00123", "B2": 123, "C2": "12345678901234567890",
+		"A3": " 42 ", "B3": 1.5, "C3": "+33",
+	} {
+		setCell(t, f, sn, coord, v)
+	}
+	saveExcelize(t, f, path)
+	snaps := collectSource(t, path, xlsx.SrcOpts{File: path})
+	s := snaps[0]
+	if s.Cell(0, "code") != "00123" || s.Cell(0, "n") != int64(123) || s.Cell(0, "id") != "12345678901234567890" {
+		t.Fatalf("row 1: %+v", s.Rows[0])
+	}
+	if s.Cell(1, "code") != " 42 " || s.Cell(1, "n") != 1.5 || s.Cell(1, "id") != "+33" {
+		t.Fatalf("row 2: %+v", s.Rows[1])
+	}
+}

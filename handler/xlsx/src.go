@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/ceymard/swl-go/internal/coll"
@@ -201,6 +202,12 @@ func classifyCell(raw string) (any, bool, string) {
 	return parseScalar(raw), false, ""
 }
 
+// parseScalar turns a cell's text into a bool, int64 or float64 only when the
+// text is exactly how that number would be written back: "00123", " 42 ",
+// "+33", "1.50" or a 20-digit identifier stay strings, because converting them
+// would silently change the data. Numbers Excel itself stores always have this
+// canonical spelling; a number formatted to show leading zeros is stored as the
+// plain number, so those zeros are not in the file to recover.
 func parseScalar(s string) any {
 	if s == "" {
 		return nil
@@ -211,13 +218,48 @@ func parseScalar(s string) any {
 	case "FALSE":
 		return false
 	}
-	if i, err := parseInt(s); err == nil {
-		return i
+	if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+		if strconv.FormatInt(i, 10) == s {
+			return i
+		}
+		return s
 	}
-	if f, err := parseFloat(s); err == nil {
-		return f
+	if canonicalFloat(s) {
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			return f
+		}
 	}
 	return s
+}
+
+// canonicalFloat reports whether s is a plain decimal (optionally with an
+// exponent) as a spreadsheet writes it: no spaces, no leading '+' or zeros,
+// no trailing zero in the fraction, and few enough digits for a float64.
+func canonicalFloat(s string) bool {
+	mant, exp := s, ""
+	if i := strings.IndexAny(s, "eE"); i >= 0 {
+		mant, exp = s[:i], s[i+1:]
+		exp = strings.TrimLeft(exp, "+-")
+		if exp == "" || strings.Trim(exp, "0123456789") != "" {
+			return false
+		}
+	}
+	mant = strings.TrimPrefix(mant, "-")
+	intPart, frac, hasDot := strings.Cut(mant, ".")
+	if intPart == "" || strings.Trim(intPart, "0123456789") != "" {
+		return false
+	}
+	if len(intPart) > 1 && intPart[0] == '0' {
+		return false
+	}
+	if hasDot {
+		if frac == "" || strings.Trim(frac, "0123456789") != "" || frac[len(frac)-1] == '0' {
+			return false
+		}
+	}
+	// Excel stores at most 17 significant digits.
+	digits := strings.TrimLeft(intPart+frac, "0")
+	return len(digits) <= 17
 }
 
 func isEmpty(v any) bool {
